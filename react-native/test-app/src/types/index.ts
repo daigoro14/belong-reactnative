@@ -13,6 +13,7 @@ export interface MusicChallenge {
   completed: boolean;
   progress: number; // 0-100
   completedAt?: string;
+  pointsAwarded?: boolean;
 }
 
 export interface PointsCounterConfig {

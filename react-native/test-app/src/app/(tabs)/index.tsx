@@ -1,5 +1,5 @@
 // Home screen - Challenge list (Expo Router)
-import React from 'react';
+import React, { useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList } from 'react-native';
 import { router } from 'expo-router';
 import { ChallengeCard } from '../../components/challenge/ChallengeCard';
@@ -12,17 +12,24 @@ export default function HomeScreen() {
   const challenges = useMusicStore(selectChallenges);
   const currentTrack = useMusicStore(selectCurrentTrack);
   const isPlaying = useMusicStore(selectIsPlaying);
-  const { play } = useMusicPlayer();
+  const { play, resume } = useMusicPlayer();
 
-  const handlePlayChallenge = async (challenge: MusicChallenge) => {
+const handlePlayChallenge = useCallback(
+  async (challenge: MusicChallenge) => {
     try {
-      await play(challenge);
-      // Navigate to player modal after starting playback
+      if (currentTrack?.id === challenge.id && !isPlaying) {
+        await resume();
+      } else if (currentTrack?.id !== challenge.id) {
+        await play(challenge);
+      }
       router.push('/(modals)/player');
     } catch (error) {
       console.error('Failed to play challenge:', error);
     }
-  };
+  },
+  [currentTrack, isPlaying, play, resume]
+);
+
 
   const renderChallenge = ({ item }: { item: MusicChallenge }) => (
     <ChallengeCard

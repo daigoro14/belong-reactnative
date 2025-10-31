@@ -6,12 +6,15 @@ import TrackPlayer, {
   useProgress,
   Event,
   useTrackPlayerEvents,
+  Capability,
 } from 'react-native-track-player';
 import { useMusicStore, selectCurrentTrack, selectIsPlaying } from '../stores/musicStore';
 import { useUserStore } from '../stores/userStore';
 import type { MusicChallenge, UseMusicPlayerReturn } from '../types';
 
+
 export const useMusicPlayer = (): UseMusicPlayerReturn => {
+
   // TrackPlayer hooks
   const playbackState = usePlaybackState();
   const progress = useProgress();
@@ -28,9 +31,63 @@ export const useMusicPlayer = (): UseMusicPlayerReturn => {
   const setCurrentPosition = useMusicStore((state) => state.setCurrentPosition);
   const updateProgress = useMusicStore((state) => state.updateProgress);
   const markChallengeComplete = useMusicStore((state) => state.markChallengeComplete);
+  const setPointsAwarded = useMusicStore((state) => state.setPointsAwarded);
   const addPoints = useUserStore((state) => state.addPoints);
   const completeChallenge = useUserStore((state) => state.completeChallenge);
 
+  useEffect(() => {
+    let isMounted = true;
+
+    const initPlayer = async () => {
+      try {
+        // Check if TrackPlayer is already initialized
+        let alreadySetup = false;
+        try {
+          await TrackPlayer.getActiveTrackIndex();
+          alreadySetup = true;
+        } catch {
+          alreadySetup = false;
+        }
+
+        if (alreadySetup) {
+          console.log('TrackPlayer already initialized, skipping setup');
+          return; // Exit early if already set up
+        }
+
+        console.log('Setting up TrackPlayer...');
+        await TrackPlayer.setupPlayer();
+
+        // Set capabilities for play/pause/seek
+        await TrackPlayer.updateOptions({
+          capabilities: [
+            Capability.Play,
+            Capability.Pause,
+            Capability.SeekTo,
+          ],
+          compactCapabilities: [Capability.Play, Capability.Pause],
+        });
+
+        console.log('TrackPlayer initialized successfully');
+      } catch (err: any) {
+        // Only log real errors; ignore harmless "already initialized" or "not initialized"
+        if (
+          err?.code !== 'player_already_initialized' &&
+          err?.code !== 'player_not_initialized'
+        ) {
+          console.error('Failed to setup TrackPlayer', err);
+          if (isMounted) setError('Failed to initialize audio player');
+        }
+      }
+    };
+
+    initPlayer();
+
+    // Cleanup to prevent state update after unmount
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+      
   // Track playback state changes
   useEffect(() => {
     // Some versions of usePlaybackState may return an object, so extract value if needed
@@ -39,29 +96,46 @@ export const useMusicPlayer = (): UseMusicPlayerReturn => {
       stateValue = playbackState.state;
     }
     const isCurrentlyPlaying = stateValue === State.Playing;
-    if (isCurrentlyPlaying !== isPlaying) {
-      setIsPlaying(isCurrentlyPlaying);
-    }
+    // if (isCurrentlyPlaying !== isPlaying) {
+    //   setIsPlaying(isCurrentlyPlaying);
+    // }
+    setIsPlaying(isCurrentlyPlaying);
   }, [playbackState, isPlaying, setIsPlaying]);
 
-  // Update position and calculate progress/points
-  useEffect(() => {
-    if (currentTrack && progress.position > 0) {
-      setCurrentPosition(progress.position);
-      
-      // Calculate progress percentage
-      const progressPercentage = (progress.position / progress.duration) * 100;
-      updateProgress(currentTrack.id, progressPercentage);
-      
-      // Check if track is completed (90% threshold to account for small timing issues)
-      if (progressPercentage >= 90 && !currentTrack.completed) {
-        markChallengeComplete(currentTrack.id);
-        completeChallenge(currentTrack.id);
-        addPoints(currentTrack.points);
-      }
-    }
-  }, [progress.position, progress.duration, currentTrack, setCurrentPosition, updateProgress, markChallengeComplete, completeChallenge, addPoints]);
 
+  useEffect(() => {
+    if (!currentTrack || progress.position <= 0) return;
+
+    setCurrentPosition(progress.position);
+
+    const progressPercentage = (progress.position / progress.duration) * 100;
+    updateProgress(currentTrack.id, progressPercentage);
+
+    // Only award points once using the new store flag
+    if (progressPercentage >= 90 && !currentTrack.pointsAwarded) {
+      // Mark challenge complete
+      console.log(currentTrack.pointsAwarded)
+      markChallengeComplete(currentTrack.id);
+      completeChallenge(currentTrack.id);
+
+      // Add points only once
+      addPoints(currentTrack.points);
+
+      // Set points awarded flag in store
+      setPointsAwarded(currentTrack.id, true);
+    }
+  }, [
+    progress.position,
+    progress.duration,
+    currentTrack,
+    setCurrentPosition,
+    updateProgress,
+    markChallengeComplete,
+    completeChallenge,
+    addPoints,
+    setPointsAwarded,
+  ]);
+  
   // Handle track player events
   useTrackPlayerEvents([Event.PlaybackError], (event) => {
     if (event.type === Event.PlaybackError) {
@@ -83,6 +157,17 @@ export const useMusicPlayer = (): UseMusicPlayerReturn => {
         title: track.title,
         artist: track.artist,
         duration: track.duration,
+      });
+
+      // Set player capabilities (updated from deprecated stopWithApp)
+      await TrackPlayer.updateOptions({
+        capabilities: [
+          Capability.Play,
+          Capability.Pause,
+          Capability.SeekTo,
+          Capability.Stop,
+        ],
+        compactCapabilities: [Capability.Play, Capability.Pause],
       });
       
       // Start playback

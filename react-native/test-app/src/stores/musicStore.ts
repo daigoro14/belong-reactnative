@@ -17,6 +17,7 @@ interface MusicStore {
   setCurrentTrack: (track: MusicChallenge) => void;
   updateProgress: (challengeId: string, progress: number) => void;
   markChallengeComplete: (challengeId: string) => void;
+  setPointsAwarded: (challengeId: string, awarded: boolean) => void;
   setIsPlaying: (playing: boolean) => void;
   setCurrentPosition: (position: number) => void;
 }
@@ -25,7 +26,7 @@ export const useMusicStore = create<MusicStore>()(
   persist(
     (set, get) => ({
       // Initial state
-      challenges: SAMPLE_CHALLENGES,
+      challenges: SAMPLE_CHALLENGES.map((c) => ({ ...c, pointsAwarded: false })),
       currentTrack: null,
       isPlaying: false,
       currentPosition: 0,
@@ -64,6 +65,20 @@ export const useMusicStore = create<MusicStore>()(
         }));
       },
 
+    setPointsAwarded: (challengeId: string, awarded: boolean) => {
+      set((state) => ({
+        challenges: state.challenges.map((challenge) =>
+          challenge.id === challengeId
+            ? { ...challenge, pointsAwarded: awarded }
+            : challenge
+        ),
+        currentTrack:
+          state.currentTrack?.id === challengeId
+            ? { ...state.currentTrack, pointsAwarded: awarded }
+            : state.currentTrack,
+      }));
+    },
+
       setIsPlaying: (playing: boolean) => {
         set({ isPlaying: playing });
       },
@@ -87,3 +102,7 @@ export const useMusicStore = create<MusicStore>()(
 export const selectCurrentTrack = (state: MusicStore) => state.currentTrack;
 export const selectIsPlaying = (state: MusicStore) => state.isPlaying;
 export const selectChallenges = (state: MusicStore) => state.challenges;
+// export const selectCurrentTrackWithPoints = (state: MusicStore) =>
+//   state.currentTrack
+//     ? state.challenges.find((c) => c.id === state.currentTrack!.id)
+//     : null;
